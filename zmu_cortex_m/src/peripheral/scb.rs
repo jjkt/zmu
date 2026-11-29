@@ -19,8 +19,7 @@ const CCR_NONBASETHRDENA: usize = 0;
 const CCR_USERSETMPEND: usize = 1;
 #[allow(dead_code)]
 const CCR_UNALIGN_TRP: usize = 3;
-#[allow(dead_code)]
-const CCR_DIV_0_TRP: usize = 4;
+pub(crate) const CCR_DIV_0_TRP: usize = 4;
 #[allow(dead_code)]
 const CCR_BFHFNMIGN: usize = 8;
 pub(crate) const CCR_STKALIGN: usize = 9;

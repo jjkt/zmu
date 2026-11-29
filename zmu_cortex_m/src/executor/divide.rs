@@ -55,6 +55,39 @@ mod tests {
     use super::*;
     use crate::core::{instruction::Instruction, register::Reg};
 
+    fn udiv_by_zero(ccr: u32) -> (ExecuteResult, u32) {
+        let mut core = Processor::new();
+        core.ccr = ccr;
+        core.set_r(Reg::R0, 0x7d0);
+        core.set_r(Reg::R1, 0);
+        core.set_r(Reg::R2, 0x1234_5678);
+        core.psr.value = 0;
+
+        let instruction = Instruction::UDIV {
+            params: Reg3NoSetFlagsParams {
+                rd: Reg::R2,
+                rn: Reg::R0,
+                rm: Reg::R1,
+            },
+        };
+
+        let result = core.execute_internal(&instruction);
+        (result, core.get_r(Reg::R2))
+    }
+
+    #[test]
+    fn test_udiv_by_zero_without_trap_gives_zero() {
+        assert_eq!(
+            udiv_by_zero(0),
+            (Ok(ExecuteSuccess::Taken { cycles: 2 }), 0)
+        );
+    }
+
+    #[test]
+    fn test_udiv_by_zero_with_div_0_trp_faults() {
+        assert_eq!(udiv_by_zero(1 << 4), (Err(Fault::DivByZero), 0x1234_5678));
+    }
+
     #[test]
     fn test_udiv() {
         // arrange

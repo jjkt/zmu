@@ -305,7 +305,7 @@ impl ExecutorHelper for Processor {
         self.itstate.get_bits(0..4) == 0b1000
     }
     fn integer_zero_divide_trapping_enabled(&self) -> bool {
-        true
+        self.ccr.get_bit(crate::peripheral::scb::CCR_DIV_0_TRP)
     }
 
     #[inline(always)]
