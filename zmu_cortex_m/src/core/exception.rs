@@ -1602,4 +1602,18 @@ mod tests {
             "GE bits must not be modified by pop_stack without DSP extension"
         );
     }
+
+    #[test]
+    fn test_interrupts_above_31_exist() {
+        let mut processor = Processor::new();
+
+        processor.set_exception_pending(Exception::Interrupt { n: 40 });
+        processor.set_exception_priority(Exception::Interrupt { n: 495 }, 0x80);
+
+        assert!(processor.exception_pending(Exception::Interrupt { n: 40 }));
+        assert_eq!(
+            processor.get_exception_priority(Exception::Interrupt { n: 495 }),
+            0x80
+        );
+    }
 }
