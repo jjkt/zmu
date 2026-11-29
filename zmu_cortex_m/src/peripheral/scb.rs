@@ -23,6 +23,13 @@ pub(crate) const CCR_DIV_0_TRP: usize = 4;
 #[allow(dead_code)]
 const CCR_BFHFNMIGN: usize = 8;
 pub(crate) const CCR_STKALIGN: usize = 9;
+#[cfg(any(feature = "armv7m", feature = "armv7em"))]
+const CCR_WRITABLE_MASK: u32 = (1 << CCR_NONBASETHRDENA)
+    | (1 << CCR_USERSETMPEND)
+    | (1 << CCR_UNALIGN_TRP)
+    | (1 << CCR_DIV_0_TRP)
+    | (1 << CCR_BFHFNMIGN)
+    | (1 << CCR_STKALIGN);
 #[allow(dead_code)]
 const CCR_DC: usize = 16;
 
@@ -471,6 +478,12 @@ pub trait SystemControlBlock {
     ///
     fn write_scr(&mut self, value: u32);
 
+    ///
+    /// Write Configuration and Control Register
+    ///
+    #[cfg(any(feature = "armv7m", feature = "armv7em"))]
+    fn write_ccr(&mut self, value: u32);
+
     /// Write System Handler Control and State Register.
     fn write_shcsr(&mut self, value: u32);
 
@@ -632,6 +645,11 @@ impl SystemControlBlock for Processor {
 
     fn write_scr(&mut self, value: u32) {
         self.scr = value;
+    }
+
+    #[cfg(any(feature = "armv7m", feature = "armv7em"))]
+    fn write_ccr(&mut self, value: u32) {
+        self.ccr = (self.ccr & !CCR_WRITABLE_MASK) | (value & CCR_WRITABLE_MASK);
     }
 
     fn write_shcsr(&mut self, value: u32) {
@@ -889,6 +907,18 @@ mod tests {
         assert_eq!(processor.read_shpr3(), 0x6655_0033);
         assert_eq!(processor.read_shpr3_u16(0), 0x0033);
         assert_eq!(processor.read_shpr3_u16(1), 0x6655);
+    }
+
+    #[cfg(any(feature = "armv7m", feature = "armv7em"))]
+    #[test]
+    fn test_ccr_is_writable_via_bus32() {
+        let mut processor = Processor::new();
+
+        processor.write32(0xE000_ED14, 0xFFFF_FFFF).unwrap();
+        assert_eq!(processor.read32(0xE000_ED14).unwrap(), 0x0000_031B);
+
+        processor.write32(0xE000_ED14, 1 << 4).unwrap();
+        assert_eq!(processor.read32(0xE000_ED14).unwrap(), 1 << 4);
     }
 
     #[test]

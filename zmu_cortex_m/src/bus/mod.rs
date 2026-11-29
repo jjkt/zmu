@@ -228,6 +228,8 @@ impl Bus for Processor {
             0xE000_ED04 => self.write_icsr(value),
             0xE000_ED08 => self.write_vtor(value),
             0xE000_ED10 => self.write_scr(value),
+            #[cfg(any(feature = "armv7m", feature = "armv7em"))]
+            0xE000_ED14 => self.write_ccr(value),
             0xE000_ED24 => self.write_shcsr(value),
             #[cfg(not(feature = "armv6m"))]
             0xE000_ED28 => self.write_cfsr(value),
