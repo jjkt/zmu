@@ -140,11 +140,11 @@ impl Bus for Processor {
             0xE000_E014 => self.syst_read_rvr(),
             0xE000_E018 => self.syst_read_cvr(),
             0xE000_E01C => self.syst_read_calib(),
-            0xE000_E100..=0xE000_E13C => self.nvic_read_iser(((addr - 0xE000_E100) >> 5) as usize),
-            0xE000_E180..=0xE000_E1BC => self.nvic_read_icer(((addr - 0xE000_E180) >> 5) as usize),
-            0xE000_E200..=0xE000_E23C => self.nvic_read_ispr(((addr - 0xE000_E200) >> 5) as usize),
-            0xE000_E280..=0xE000_E2BC => self.nvic_read_icpr(((addr - 0xE000_E280) >> 5) as usize),
-            0xE000_E300..=0xE000_E33C => self.nvic_read_iabr(((addr - 0xE000_E300) >> 5) as usize),
+            0xE000_E100..=0xE000_E13C => self.nvic_read_iser(((addr - 0xE000_E100) >> 2) as usize),
+            0xE000_E180..=0xE000_E1BC => self.nvic_read_icer(((addr - 0xE000_E180) >> 2) as usize),
+            0xE000_E200..=0xE000_E23C => self.nvic_read_ispr(((addr - 0xE000_E200) >> 2) as usize),
+            0xE000_E280..=0xE000_E2BC => self.nvic_read_icpr(((addr - 0xE000_E280) >> 2) as usize),
+            0xE000_E300..=0xE000_E33C => self.nvic_read_iabr(((addr - 0xE000_E300) >> 2) as usize),
             0xE000_E400..=0xE000_E5EC => self.nvic_read_ipr(((addr - 0xE000_E400) >> 2) as usize),
 
             0xE000_ED00 => self.cpuid,
@@ -256,16 +256,16 @@ impl Bus for Processor {
             0xE000_E014 => self.syst_write_rvr(value),
             0xE000_E018 => self.syst_write_cvr(value),
             0xE000_E100..=0xE000_E13C => {
-                self.nvic_write_iser(((addr - 0xE000_E100) >> 5) as usize, value);
+                self.nvic_write_iser(((addr - 0xE000_E100) >> 2) as usize, value);
             }
             0xE000_E180..=0xE000_E1BC => {
-                self.nvic_write_icer(((addr - 0xE000_E180) >> 5) as usize, value);
+                self.nvic_write_icer(((addr - 0xE000_E180) >> 2) as usize, value);
             }
             0xE000_E200..=0xE000_E23C => {
-                self.nvic_write_ispr(((addr - 0xE000_E200) >> 5) as usize, value);
+                self.nvic_write_ispr(((addr - 0xE000_E200) >> 2) as usize, value);
             }
             0xE000_E280..=0xE000_E2BC => {
-                self.nvic_write_icpr(((addr - 0xE000_E280) >> 5) as usize, value);
+                self.nvic_write_icpr(((addr - 0xE000_E280) >> 2) as usize, value);
             }
             0xE000_E400..=0xE000_E5EC => {
                 self.nvic_write_ipr(((addr - 0xE000_E400) >> 2) as usize, value);
@@ -572,5 +572,15 @@ mod tests {
         assert_eq!(processor.fpccr, initial_fpccr);
         assert_eq!(processor.fpcar, initial_fpcar);
         assert_eq!(processor.fpdscr, initial_fpdscr);
+    }
+
+    #[test]
+    fn test_nvic_iser1_is_its_own_word() {
+        let mut processor = Processor::new();
+
+        processor.write32(0xE000_E104, 1).unwrap();
+
+        assert_eq!(processor.read32(0xE000_E100).unwrap(), 0);
+        assert_eq!(processor.read32(0xE000_E104).unwrap(), 1);
     }
 }
