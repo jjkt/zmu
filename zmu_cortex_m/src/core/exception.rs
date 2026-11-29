@@ -8,6 +8,7 @@ use crate::ProcessorMode;
 use crate::bus::Bus;
 use crate::core::bits::Bits;
 use crate::core::fault::Fault;
+use crate::core::monitor::Monitor;
 #[cfg(feature = "has-fp")]
 use crate::core::register::ExtensionRegOperations;
 #[cfg(feature = "has-fp")]
@@ -276,6 +277,7 @@ impl ExceptionHandlingHelpers for Processor {
         let offset: u32 = usize::from(exception) as u32 * 4;
         let start = self.read32(vtor + offset).map_err(Fault::on_vector_read)?;
         self.blx_write_pc(start);
+        self.clear_exclusive_local();
 
         self.mode = ProcessorMode::HandlerMode;
         self.psr.set_isr_number(exception.into());
@@ -729,6 +731,7 @@ impl ExceptionHandling for Processor {
 
             self.deactivate(returning_exception_number);
             self.pop_stack(frameptr, exc_return)?;
+            self.clear_exclusive_local();
 
             if self.mode == ProcessorMode::ThreadMode
                 && nested_activation == 1 // deactivate() reduced one

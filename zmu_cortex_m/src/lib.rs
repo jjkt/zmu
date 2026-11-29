@@ -178,6 +178,9 @@ pub struct Processor {
     pub aircr: u32,
     pub scr: u32,
     pub ccr: u32,
+
+    /// Local exclusive monitor: true after a load exclusive, until a store exclusive or a clear
+    pub exclusive_local: bool,
     pub shcsr: u32,
     pub cfsr: u32,
     pub hfsr: u32,
@@ -369,6 +372,7 @@ impl Processor {
             aircr: 0,
             scr: 0,
             ccr: 0,
+            exclusive_local: false,
             shcsr: 0,
             cfsr: 0,
             dfsr: 0,

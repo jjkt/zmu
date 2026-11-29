@@ -7,6 +7,7 @@ use crate::ProcessorMode;
 use crate::bus::Bus;
 use crate::core::exception::ExceptionHandling;
 use crate::core::fault::Fault;
+use crate::core::monitor::Monitor;
 use crate::core::register::{BaseReg, PSR};
 
 /// Trait for processor reset
@@ -34,6 +35,8 @@ impl Reset for Processor {
 
         // Link Register
         self.lr = 0;
+
+        self.clear_exclusive_local();
 
         // Mode
         self.mode = ProcessorMode::ThreadMode;

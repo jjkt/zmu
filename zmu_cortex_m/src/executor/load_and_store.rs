@@ -622,4 +622,45 @@ mod tests {
 
         assert_eq!(result, Err(Fault::DAccViol));
     }
+
+    fn ldrex_strex(load_first: bool) -> (u32, u32) {
+        use crate::bus::Bus;
+        use crate::core::instruction::{Instruction, Reg2RtRnImm32Params, Reg3RdRtRnImm32Params};
+
+        let mut core = Processor::new();
+        core.set_r(Reg::R0, 0x2000_0000);
+        core.set_r(Reg::R2, 0xdead_beef);
+        core.write32(0x2000_0000, 0x1111_1111).unwrap();
+
+        if load_first {
+            let ldrex = Instruction::LDREX {
+                params: Reg2RtRnImm32Params {
+                    rt: Reg::R1,
+                    rn: Reg::R0,
+                    imm32: 0,
+                },
+            };
+            core.execute_internal(&ldrex).unwrap();
+        }
+        let strex = Instruction::STREX {
+            params: Reg3RdRtRnImm32Params {
+                rd: Reg::R3,
+                rt: Reg::R2,
+                rn: Reg::R0,
+                imm32: 0,
+            },
+        };
+        core.execute_internal(&strex).unwrap();
+        (core.get_r(Reg::R3), core.read32(0x2000_0000).unwrap())
+    }
+
+    #[test]
+    fn test_strex_after_ldrex_succeeds() {
+        assert_eq!(ldrex_strex(true), (0, 0xdead_beef));
+    }
+
+    #[test]
+    fn test_strex_without_ldrex_fails() {
+        assert_eq!(ldrex_strex(false), (1, 0x1111_1111));
+    }
 }
