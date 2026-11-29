@@ -881,6 +881,26 @@ fn test_decode_mvn_reg_w() {
 }
 
 #[test]
+fn test_decode_mvn_imm_t1_setflags_follows_s() {
+    // f06f 0001       mvn     r0, #1
+    match decode_32(0xf06f_0001) {
+        Instruction::MVN_imm { params } => {
+            assert_eq!(params.rd, Reg::R0);
+            assert_eq!(params.setflags, SetFlags::False);
+        }
+        _ => unreachable!(),
+    }
+    // f07f 0001       mvns    r0, #1
+    match decode_32(0xf07f_0001) {
+        Instruction::MVN_imm { params } => {
+            assert_eq!(params.rd, Reg::R0);
+            assert_eq!(params.setflags, SetFlags::True);
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[test]
 fn test_decode_mvns() {
     // MVNS R5,R5
     match decode_16(0x43ed) {
