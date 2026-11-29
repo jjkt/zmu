@@ -42,8 +42,8 @@ impl IsaSignedMultiply for Processor {
 
     fn exec_smull(&mut self, params: &Reg643232Params) -> ExecuteResult {
         if self.condition_passed() {
-            let rn = i64::from(self.get_r(params.rn));
-            let rm = i64::from(self.get_r(params.rm));
+            let rn = i64::from(self.get_r(params.rn) as i32);
+            let rm = i64::from(self.get_r(params.rm) as i32);
             let result = rn.wrapping_mul(rm) as u64;
 
             self.set_r(params.rdlo, result.get_bits(0..32) as u32);
@@ -294,6 +294,35 @@ mod tests {
         core.execute_internal(&instruction2).unwrap();
         assert_eq!(core.get_r(Reg::R7), 0x0000_0002);
         assert!(core.psr.get_q());
+    }
+
+    fn smull(rn: u32, rm: u32) -> (u32, u32) {
+        let mut core = Processor::new();
+        core.psr.value = 0;
+        core.set_r(Reg::R0, rn);
+        core.set_r(Reg::R1, rm);
+
+        let instruction = Instruction::SMULL {
+            params: Reg643232Params {
+                rm: Reg::R1,
+                rdlo: Reg::R2,
+                rdhi: Reg::R3,
+                rn: Reg::R0,
+            },
+        };
+
+        core.execute_internal(&instruction).unwrap();
+        (core.get_r(Reg::R2), core.get_r(Reg::R3))
+    }
+
+    #[test]
+    fn test_smull_negative_operand() {
+        assert_eq!(smull(0xFFFF_FFFE, 3), (0xFFFF_FFFA, 0xFFFF_FFFF));
+    }
+
+    #[test]
+    fn test_smull_both_negative() {
+        assert_eq!(smull(0xFFFF_FFFE, 0xFFFF_FFFD), (0x0000_0006, 0x0000_0000));
     }
 
     #[test]
