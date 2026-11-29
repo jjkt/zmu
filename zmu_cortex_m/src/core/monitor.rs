@@ -21,12 +21,25 @@ pub trait Monitor {
     /// sets a monitor for load exclusive operation
     ///
     fn set_exclusive_monitors(&mut self, address: u32, size: usize);
+
+    ///
+    /// returns the local monitor to the open access state
+    ///
+    fn clear_exclusive_local(&mut self);
 }
 
 impl Monitor for Processor {
     fn exclusive_monitors_pass(&mut self, _address: u32, _size: usize) -> bool {
-        true
+        let passed = self.exclusive_local;
+        self.exclusive_local = false;
+        passed
     }
 
-    fn set_exclusive_monitors(&mut self, _address: u32, _size: usize) {}
+    fn set_exclusive_monitors(&mut self, _address: u32, _size: usize) {
+        self.exclusive_local = true;
+    }
+
+    fn clear_exclusive_local(&mut self) {
+        self.exclusive_local = false;
+    }
 }
