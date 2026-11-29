@@ -195,7 +195,7 @@ impl IsaMiscDataProcessing for Processor {
             if msbit <= 31 {
                 let upper = msbit + 1;
                 let data = self.get_r(params.rn).get_bits(params.lsb..upper);
-                let data = sign_extend(data, msbit, 32) as i32;
+                let data = sign_extend(data, params.widthminus1, 32) as i32;
                 self.set_r(params.rd, data as u32);
             } else {
                 todo!();
@@ -211,6 +211,39 @@ impl IsaMiscDataProcessing for Processor {
 mod tests {
     use super::*;
     use crate::core::{instruction::Instruction, register::Reg};
+    fn sbfx(rn: u32, lsb: usize, width: usize) -> u32 {
+        let mut core = Processor::new();
+        core.psr.value = 0;
+        core.set_r(Reg::R1, rn);
+
+        let instruction = Instruction::SBFX {
+            params: BfxParams {
+                rd: Reg::R0,
+                rn: Reg::R1,
+                lsb,
+                widthminus1: width - 1,
+            },
+        };
+
+        core.execute_internal(&instruction).unwrap();
+        core.get_r(Reg::R0)
+    }
+
+    #[test]
+    fn test_sbfx_negative_field() {
+        assert_eq!(sbfx(0x0000_0F80, 4, 8), 0xFFFF_FFF8);
+    }
+
+    #[test]
+    fn test_sbfx_positive_field() {
+        assert_eq!(sbfx(0x0000_07F0, 4, 8), 0x0000_007F);
+    }
+
+    #[test]
+    fn test_sbfx_full_width_at_zero() {
+        assert_eq!(sbfx(0x8000_0001, 0, 32), 0x8000_0001);
+    }
+
     #[test]
     fn test_bfi() {
         // arrange
