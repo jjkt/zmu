@@ -118,7 +118,7 @@ fn clear_bits_array(array: &mut [u32; 16], index: usize, value: u32) {
 impl NVICHelper for Processor {
     fn nvic_set_pending_exceptions(&mut self, index: usize) {
         let mut active = self.nvic_interrupt_pending[index] & self.nvic_interrupt_enabled[index];
-        let mut irqn = index * 4;
+        let mut irqn = index * 32;
         while active != 0 {
             if active & 1 != 0 {
                 self.set_exception_pending(Interrupt { n: irqn });
@@ -130,7 +130,7 @@ impl NVICHelper for Processor {
 
     fn nvic_clear_unpended_exceptions(&mut self, index: usize) {
         let mut active = self.nvic_interrupt_pending[index] & self.nvic_interrupt_enabled[index];
-        for irqn in (index * 4)..(index * 4) + 32 {
+        for irqn in (index * 32)..(index * 32) + 32 {
             if active & 1 == 0 {
                 self.clear_pending_exception(Interrupt { n: irqn });
             }
@@ -442,5 +442,20 @@ mod tests {
             let value = ((((n * 2) + 1) as u16) << 8) + ((n * 2) as u16);
             assert_eq!(processor.nvic_read_ipr_u16(n), value);
         }
+    }
+
+    #[test]
+    fn test_nvic_pend_and_clear_irq_in_second_word() {
+        let mut processor = Processor::new();
+
+        processor.nvic_write_iser(1, 1 << 8);
+        processor.nvic_write_ispr(1, 1 << 8);
+
+        assert!(processor.exception_pending(Exception::Interrupt { n: 40 }));
+        assert!(!processor.exception_pending(Exception::Interrupt { n: 12 }));
+
+        processor.nvic_write_icpr(1, 1 << 8);
+
+        assert!(!processor.exception_pending(Exception::Interrupt { n: 40 }));
     }
 }
