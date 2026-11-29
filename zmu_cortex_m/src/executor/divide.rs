@@ -23,7 +23,7 @@ impl IsaDivide for Processor {
                 0
             } else {
                 let rn = self.get_r(params.rn);
-                (rn as i32) / (rm as i32)
+                (rn as i32).wrapping_div(rm as i32)
             };
             self.set_r(params.rd, result as u32);
             return Ok(ExecuteSuccess::Taken { cycles: 2 });
@@ -54,6 +54,27 @@ impl IsaDivide for Processor {
 mod tests {
     use super::*;
     use crate::core::{instruction::Instruction, register::Reg};
+
+    #[test]
+    fn test_sdiv_most_negative_by_minus_one_wraps() {
+        let mut core = Processor::new();
+        core.set_r(Reg::R0, 0x8000_0000);
+        core.set_r(Reg::R1, 0xFFFF_FFFF);
+        core.psr.value = 0;
+
+        let instruction = Instruction::SDIV {
+            params: Reg3NoSetFlagsParams {
+                rd: Reg::R2,
+                rn: Reg::R0,
+                rm: Reg::R1,
+            },
+        };
+
+        let result = core.execute_internal(&instruction);
+
+        assert_eq!(result, Ok(ExecuteSuccess::Taken { cycles: 2 }));
+        assert_eq!(core.get_r(Reg::R2), 0x8000_0000);
+    }
 
     #[test]
     fn test_udiv() {
