@@ -56,6 +56,7 @@ pub fn decode_MVN_imm_t1(opcode: u32) -> Instruction {
     let imm3: u8 = opcode.get_bits(12..15) as u8;
     let imm8: u8 = opcode.get_bits(0..8) as u8;
     let i: u8 = u8::from(opcode.get_bit(26));
+    let s = opcode.get_bit(20);
 
     let params = [i, imm3, imm8];
     let lengths = [1, 3, 8];
@@ -67,7 +68,7 @@ pub fn decode_MVN_imm_t1(opcode: u32) -> Instruction {
                 imm32_c0: thumb_expand_imm_c(&params, &lengths, false),
                 imm32_c1: thumb_expand_imm_c(&params, &lengths, true),
             },
-            setflags: SetFlags::True,
+            setflags: if s { SetFlags::True } else { SetFlags::False },
         },
     }
 }
