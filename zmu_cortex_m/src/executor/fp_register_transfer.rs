@@ -27,57 +27,75 @@ pub trait IsaFloatingPointRegisterTransfer {
 
 impl IsaFloatingPointRegisterTransfer for Processor {
     fn exec_vmov_cr_sp(&mut self, params: &VMovCrSpParams) -> ExecuteResult {
-        self.execute_fp_check()?;
-        if params.to_arm_register {
-            let value = self.get_sr(params.sn);
-            self.set_r(params.rt, value);
-        } else {
-            self.set_sr(params.sn, self.get_r(params.rt));
-        }
+        if self.condition_passed() {
+            self.execute_fp_check()?;
+            if params.to_arm_register {
+                let value = self.get_sr(params.sn);
+                self.set_r(params.rt, value);
+            } else {
+                self.set_sr(params.sn, self.get_r(params.rt));
+            }
 
-        Ok(ExecuteSuccess::Taken { cycles: 1 })
+            return Ok(ExecuteSuccess::Taken { cycles: 1 });
+        }
+        Ok(ExecuteSuccess::NotTaken)
     }
 
     fn exec_vmov_cr2_dp(&mut self, params: &VMovCr2DpParams) -> ExecuteResult {
-        self.execute_fp_check()?;
-        if params.to_arm_registers {
-            let (low, high) = self.get_dr(params.dm);
-            self.set_r(params.rt, low);
-            self.set_r(params.rt2, high);
-        } else {
-            let low = self.get_r(params.rt);
-            let high = self.get_r(params.rt2);
-            self.set_dr(params.dm, low, high);
-        }
+        if self.condition_passed() {
+            self.execute_fp_check()?;
+            if params.to_arm_registers {
+                let (low, high) = self.get_dr(params.dm);
+                self.set_r(params.rt, low);
+                self.set_r(params.rt2, high);
+            } else {
+                let low = self.get_r(params.rt);
+                let high = self.get_r(params.rt2);
+                self.set_dr(params.dm, low, high);
+            }
 
-        Ok(ExecuteSuccess::Taken { cycles: 1 })
+            return Ok(ExecuteSuccess::Taken { cycles: 1 });
+        }
+        Ok(ExecuteSuccess::NotTaken)
     }
 
     fn exec_vmov_reg_f32(&mut self, params: VMovRegParamsf32) -> ExecuteResult {
-        self.execute_fp_check()?;
-        let value = self.get_sr(params.sm);
-        self.set_sr(params.sd, value);
-        Ok(ExecuteSuccess::Taken { cycles: 1 })
+        if self.condition_passed() {
+            self.execute_fp_check()?;
+            let value = self.get_sr(params.sm);
+            self.set_sr(params.sd, value);
+            return Ok(ExecuteSuccess::Taken { cycles: 1 });
+        }
+        Ok(ExecuteSuccess::NotTaken)
     }
 
     fn exec_vmov_reg_f64(&mut self, params: VMovRegParamsf64) -> ExecuteResult {
-        self.execute_fp_check()?;
-        let (low, high) = self.get_dr(params.dm);
-        self.set_dr(params.dd, low, high);
-        Ok(ExecuteSuccess::Taken { cycles: 1 })
+        if self.condition_passed() {
+            self.execute_fp_check()?;
+            let (low, high) = self.get_dr(params.dm);
+            self.set_dr(params.dd, low, high);
+            return Ok(ExecuteSuccess::Taken { cycles: 1 });
+        }
+        Ok(ExecuteSuccess::NotTaken)
     }
 
     fn exec_vmov_imm_32(&mut self, params: VMovImmParams32) -> ExecuteResult {
-        self.execute_fp_check()?;
-        self.set_sr(params.sd, params.imm32);
-        Ok(ExecuteSuccess::Taken { cycles: 1 })
+        if self.condition_passed() {
+            self.execute_fp_check()?;
+            self.set_sr(params.sd, params.imm32);
+            return Ok(ExecuteSuccess::Taken { cycles: 1 });
+        }
+        Ok(ExecuteSuccess::NotTaken)
     }
 
     fn exec_vmov_imm_64(&mut self, params: VMovImmParams64) -> ExecuteResult {
-        self.execute_fp_check()?;
-        let (low, high) = (params.imm64 as u32, (params.imm64 >> 32) as u32);
-        self.set_dr(params.dd, low, high);
-        Ok(ExecuteSuccess::Taken { cycles: 1 })
+        if self.condition_passed() {
+            self.execute_fp_check()?;
+            let (low, high) = (params.imm64 as u32, (params.imm64 >> 32) as u32);
+            self.set_dr(params.dd, low, high);
+            return Ok(ExecuteSuccess::Taken { cycles: 1 });
+        }
+        Ok(ExecuteSuccess::NotTaken)
     }
 
     fn exec_vmrs(&mut self, params: VMRSTarget) -> ExecuteResult {
@@ -233,5 +251,120 @@ mod tests {
         processor.fpscr = 0xabcd_1234;
         processor.exec_vmrs(VMRSTarget::Register(Reg::R7)).unwrap();
         assert_eq!(processor.get_r(Reg::R7), 0xabcd_1234);
+    }
+
+    fn in_it_block_failing_eq() -> Processor {
+        let mut processor = fp_test_processor();
+        processor.psr.set_z_bit(false);
+        processor.set_itstate(0b0000_1000);
+        processor
+    }
+
+    #[test]
+    fn test_vmov_reg_f32_in_failed_it_block_keeps_destination() {
+        let mut processor = in_it_block_failing_eq();
+        processor.set_sr(SingleReg::S14, 0x3f80_0000);
+        processor.set_sr(SingleReg::S15, 0x4000_0000);
+
+        let result = processor.exec_vmov_reg_f32(VMovRegParamsf32 {
+            sd: SingleReg::S14,
+            sm: SingleReg::S15,
+        });
+
+        assert_eq!(result, Ok(ExecuteSuccess::NotTaken));
+        assert_eq!(processor.get_sr(SingleReg::S14), 0x3f80_0000);
+    }
+
+    #[test]
+    fn test_vmov_reg_f32_in_passed_it_block_moves() {
+        let mut processor = in_it_block_failing_eq();
+        processor.psr.set_z_bit(true);
+        processor.set_sr(SingleReg::S14, 0x3f80_0000);
+        processor.set_sr(SingleReg::S15, 0x4000_0000);
+
+        let result = processor.exec_vmov_reg_f32(VMovRegParamsf32 {
+            sd: SingleReg::S14,
+            sm: SingleReg::S15,
+        });
+
+        assert_eq!(result, Ok(ExecuteSuccess::Taken { cycles: 1 }));
+        assert_eq!(processor.get_sr(SingleReg::S14), 0x4000_0000);
+    }
+
+    #[test]
+    fn test_vmov_reg_f64_in_failed_it_block_keeps_destination() {
+        let mut processor = in_it_block_failing_eq();
+        processor.set_dr(DoubleReg::D1, 1, 2);
+        processor.set_dr(DoubleReg::D2, 3, 4);
+
+        let result = processor.exec_vmov_reg_f64(VMovRegParamsf64 {
+            dd: DoubleReg::D1,
+            dm: DoubleReg::D2,
+        });
+
+        assert_eq!(result, Ok(ExecuteSuccess::NotTaken));
+        assert_eq!(processor.get_dr(DoubleReg::D1), (1, 2));
+    }
+
+    #[test]
+    fn test_vmov_imm_32_in_failed_it_block_keeps_destination() {
+        let mut processor = in_it_block_failing_eq();
+        processor.set_sr(SingleReg::S3, 0x1111_1111);
+
+        let result = processor.exec_vmov_imm_32(VMovImmParams32 {
+            sd: SingleReg::S3,
+            imm32: 0x4000_0000,
+        });
+
+        assert_eq!(result, Ok(ExecuteSuccess::NotTaken));
+        assert_eq!(processor.get_sr(SingleReg::S3), 0x1111_1111);
+    }
+
+    #[test]
+    fn test_vmov_imm_64_in_failed_it_block_keeps_destination() {
+        let mut processor = in_it_block_failing_eq();
+        processor.set_dr(DoubleReg::D3, 5, 6);
+
+        let result = processor.exec_vmov_imm_64(VMovImmParams64 {
+            dd: DoubleReg::D3,
+            imm64: 0x4000_0000_0000_0000,
+        });
+
+        assert_eq!(result, Ok(ExecuteSuccess::NotTaken));
+        assert_eq!(processor.get_dr(DoubleReg::D3), (5, 6));
+    }
+
+    #[test]
+    fn test_vmov_cr_sp_in_failed_it_block_keeps_destination() {
+        let mut processor = in_it_block_failing_eq();
+        processor.set_r(Reg::R2, 0x1234_5678);
+        processor.set_sr(SingleReg::S4, 0x1111_1111);
+
+        let result = processor.exec_vmov_cr_sp(&VMovCrSpParams {
+            to_arm_register: false,
+            rt: Reg::R2,
+            sn: SingleReg::S4,
+        });
+
+        assert_eq!(result, Ok(ExecuteSuccess::NotTaken));
+        assert_eq!(processor.get_sr(SingleReg::S4), 0x1111_1111);
+    }
+
+    #[test]
+    fn test_vmov_cr2_dp_in_failed_it_block_keeps_destination() {
+        let mut processor = in_it_block_failing_eq();
+        processor.set_r(Reg::R0, 7);
+        processor.set_r(Reg::R1, 8);
+        processor.set_dr(DoubleReg::D5, 1, 2);
+
+        let result = processor.exec_vmov_cr2_dp(&VMovCr2DpParams {
+            to_arm_registers: false,
+            rt: Reg::R0,
+            rt2: Reg::R1,
+            dm: DoubleReg::D5,
+        });
+
+        assert_eq!(result, Ok(ExecuteSuccess::NotTaken));
+        assert_eq!(processor.get_dr(DoubleReg::D5), (1, 2));
     }
 }
