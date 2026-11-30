@@ -849,6 +849,7 @@ impl Executor for Processor {
         self.instruction_count += 1;
 
         let in_it_block = self.in_it_block();
+        let isr_number = self.psr.get_isr_number();
 
         match self.execute_internal(instruction) {
             Err(fault) => {
@@ -863,7 +864,9 @@ impl Executor for Processor {
                 1
             }
             Ok(ExecuteSuccess::Branched { cycles }) => {
-                if in_it_block {
+                // an exception return restores ITSTATE from the stacked xPSR: advancing it would
+                // skip a slot of the interrupted IT block
+                if in_it_block && self.psr.get_isr_number() == isr_number {
                     self.it_advance();
                 }
                 cycles
@@ -1582,5 +1585,111 @@ mod tests {
             resolve_addressing(1, 4, false, true),
             (u32::MAX - 2, u32::MAX - 2)
         );
+    }
+
+    #[cfg(not(feature = "armv6m"))]
+    mod it_block_exceptions {
+        use super::*;
+        use crate::core::reset::Reset;
+
+        const THREAD: u32 = 0x100;
+        const HANDLER: u32 = 0x140;
+        const SVCALL_VECTOR: usize = 11;
+        const IRQ0_VECTOR: usize = 16;
+
+        // movs r0, #0; movs r1, #0; movs r2, #0; movs r5, #0; cmp r0, #0 (Z = 1);
+        // ite ne; movne r1, #1; moveq r2, #1; b .
+        const ITE_NE: [u8; 18] = [
+            0x00, 0x20, 0x00, 0x21, 0x00, 0x22, 0x00, 0x25, 0x00, 0x28, 0x14, 0xbf, 0x01, 0x21,
+            0x01, 0x22, 0xfe, 0xe7,
+        ];
+        const ITE_NE_IT: u32 = THREAD + 10;
+        const ITE_NE_END: u32 = THREAD + 16;
+
+        // movs r5, #8; bx lr
+        const RETURN: [u8; 4] = [0x08, 0x25, 0x70, 0x47];
+        // movs r5, #8; cmp r0, r0; it eq; bxeq lr
+        const RETURN_IN_IT_BLOCK: [u8; 8] = [0x08, 0x25, 0x80, 0x42, 0x08, 0xbf, 0x70, 0x47];
+
+        fn machine(thread: &[u8], vector: usize, handler: &[u8]) -> Processor {
+            let mut image = vec![0_u8; 0x200];
+            let mut put = |at: usize, bytes: &[u8]| {
+                image[at..at + bytes.len()].copy_from_slice(bytes);
+            };
+            put(0, &0x2000_1000_u32.to_le_bytes());
+            put(4, &(THREAD | 1).to_le_bytes());
+            put(vector * 4, &(HANDLER | 1).to_le_bytes());
+            put(THREAD as usize, thread);
+            put(HANDLER as usize, handler);
+
+            let mut core = Processor::new();
+            core.flash_memory(image.len(), &image);
+            core.reset().unwrap();
+            core
+        }
+
+        fn run_to(core: &mut Processor, pc: u32) {
+            for _ in 0..100 {
+                if core.get_pc() == pc {
+                    return;
+                }
+                core.step();
+            }
+            panic!("pc {:#x} never reached {pc:#x}", core.get_pc());
+        }
+
+        fn interrupted_after_ite_ne(handler: &[u8]) -> Processor {
+            let mut core = machine(&ITE_NE, IRQ0_VECTOR, handler);
+            run_to(&mut core, ITE_NE_IT);
+            core.set_exception_pending(Exception::Interrupt { n: 0 });
+            core.step();
+            core
+        }
+
+        #[test]
+        fn test_interrupt_in_it_block_stacks_itstate_and_enters_handler_outside_it_block() {
+            let mut core = interrupted_after_ite_ne(&RETURN);
+
+            assert_eq!(core.get_pc(), HANDLER);
+            assert!(!core.in_it_block());
+            let xpsr = core.read32(core.get_msp() + 0x1c).unwrap();
+            assert_eq!((xpsr >> 25) & 0b11, 0b00);
+            assert_eq!((xpsr >> 10) & 0b11_1111, 0b00_0101);
+        }
+
+        #[test]
+        fn test_interrupt_in_it_block_resumes_the_block_after_return() {
+            let mut core = interrupted_after_ite_ne(&RETURN);
+            run_to(&mut core, ITE_NE_END);
+
+            assert_eq!(core.get_r(Reg::R5), 8);
+            assert_eq!(core.get_r(Reg::R1), 0);
+            assert_eq!(core.get_r(Reg::R2), 1);
+        }
+
+        #[test]
+        fn test_exception_return_ending_an_it_block_resumes_the_interrupted_block() {
+            let mut core = interrupted_after_ite_ne(&RETURN_IN_IT_BLOCK);
+            run_to(&mut core, ITE_NE_END);
+
+            assert_eq!(core.get_r(Reg::R5), 8);
+            assert_eq!(core.get_r(Reg::R1), 0);
+            assert_eq!(core.get_r(Reg::R2), 1);
+        }
+
+        #[test]
+        fn test_svc_in_it_block_returns_to_the_next_slot_of_the_block() {
+            // movs r1, #0; movs r5, #0; movs r0, #0; cmp r0, #0 (Z = 1);
+            // ite eq; svceq #0; movne r1, #1; b .
+            let thread = [
+                0x00, 0x21, 0x00, 0x25, 0x00, 0x20, 0x00, 0x28, 0x0c, 0xbf, 0x00, 0xdf, 0x01, 0x21,
+                0xfe, 0xe7,
+            ];
+            let mut core = machine(&thread, SVCALL_VECTOR, &RETURN);
+            run_to(&mut core, THREAD + 14);
+
+            assert_eq!(core.get_r(Reg::R5), 8);
+            assert_eq!(core.get_r(Reg::R1), 0);
+        }
     }
 }
