@@ -641,6 +641,23 @@ fn test_decode_stm2() {
 }
 
 #[test]
+fn test_decode_stm_with_r7() {
+    // STM R4!, {R7}
+    match decode_16(0xc480) {
+        Instruction::STM { params, thumb32 } => {
+            assert!(params.rn == Reg::R4);
+            let elems: Vec<_> = params.registers.iter().collect();
+            assert_eq!(vec![Reg::R7], elems);
+            assert!(params.wback);
+            assert!(!thumb32);
+        }
+        _ => {
+            unreachable!();
+        }
+    }
+}
+
+#[test]
 fn test_decode_stmdb_w() {
     //0xe920_003c -> STMDB R0!, {R2-R5}
     match decode_32(0xe920_003c) {
