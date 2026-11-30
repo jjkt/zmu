@@ -19,6 +19,7 @@ impl IsaException for Processor {
     fn exec_svc(&mut self) -> ExecuteResult {
         if self.condition_passed() {
             let return_address = self.get_pc().wrapping_add(2);
+            self.it_advance();
             self.exception_entry(Exception::SVCall, return_address)?;
             return Ok(ExecuteSuccess::Branched { cycles: 12 });
         }

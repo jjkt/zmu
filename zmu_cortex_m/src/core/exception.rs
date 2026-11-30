@@ -281,6 +281,7 @@ impl ExceptionHandlingHelpers for Processor {
 
         self.mode = ProcessorMode::HandlerMode;
         self.psr.set_isr_number(exception.into());
+        self.itstate = 0;
         #[cfg(feature = "has-fp")]
         {
             self.control.fpca = false;
@@ -391,8 +392,10 @@ impl ExceptionHandlingHelpers for Processor {
         self.write32(frameptr.wrapping_add(0x10), r12)?;
         self.write32(frameptr.wrapping_add(0x14), lr)?;
         self.write32(frameptr.wrapping_add(0x18), ret_addr)?;
-        let xpsr =
-            (self.psr.value & 0b1111_1111_1111_1111_1111_1101_1111_1111) | frameptralign << 9;
+        let mut xpsr = self.psr.value;
+        xpsr.set_bit(9, frameptralign == 1);
+        xpsr.set_bits(25..27, u32::from(self.itstate.get_bits(0..2)));
+        xpsr.set_bits(10..16, u32::from(self.itstate.get_bits(2..8)));
         self.write32(frameptr.wrapping_add(0x1c), xpsr)?;
 
         #[cfg(feature = "has-fp")]
@@ -578,6 +581,7 @@ impl ExceptionHandlingHelpers for Processor {
         self.psr.value.set_bits(0..9, psr.get_bits(0..9));
         self.psr.value.set_bits(10..16, psr.get_bits(10..16));
         self.psr.value.set_bits(24..27, psr.get_bits(24..27));
+        self.itstate = ((psr.get_bits(10..16) << 2) | psr.get_bits(25..27)) as u8;
         // GE[3:0] bits (APSR bits 19:16) are DSP-extension-only architectural state.
         // Restore them from the stacked xPSR only when the DSP extension is present.
         #[cfg(feature = "has-dsp-ext")]
@@ -925,6 +929,7 @@ mod tests {
             core.set_psp(0);
             core.set_msp(STACK_START);
             core.psr.value = 0xffff_ffff;
+            core.itstate = 0xff;
 
             // act
             core.push_stack(Exception::HardFault, 99).unwrap();
@@ -968,6 +973,7 @@ mod tests {
         core.set_msp(0);
         core.fpscr = 0xabcd_1234;
         core.psr.value = 0xffff_ffff;
+        core.itstate = 0xff;
 
         seed_low_fp_registers(&mut core, 0x1111_0000);
 
