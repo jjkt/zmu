@@ -586,10 +586,9 @@ impl IsaLoadAndStore for Processor {
 
             if params.rt == Reg::PC {
                 self.load_write_pc(data)?;
-            } else {
-                self.set_r(params.rt, data);
+                return Ok(ExecuteSuccess::Branched { cycles: 2 });
             }
-
+            self.set_r(params.rt, data);
             return Ok(ExecuteSuccess::Taken { cycles: 2 });
         }
         Ok(ExecuteSuccess::NotTaken)
@@ -599,7 +598,13 @@ impl IsaLoadAndStore for Processor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::{fault::Fault, instruction::SRType};
+    use crate::{
+        core::{
+            fault::Fault,
+            instruction::{Instruction, SRType, instruction_size},
+        },
+        executor::Executor,
+    };
 
     #[test]
     fn test_exec_str_reg_wraps_address_calculation_instead_of_panicking() {
@@ -662,5 +667,47 @@ mod tests {
     #[test]
     fn test_strex_without_ldrex_fails() {
         assert_eq!(ldrex_strex(false), (1, 0x1111_1111));
+    }
+
+    const LITERAL_PC: u32 = 0x100;
+    const LITERAL: usize = 0x108;
+    const LITERAL_TARGET: u32 = 0x110;
+
+    fn literal_load(rt: Reg) -> (Processor, Instruction) {
+        let mut flash = vec![0_u8; 0x200];
+        flash[LITERAL..LITERAL + 4].copy_from_slice(&(LITERAL_TARGET | 1).to_le_bytes());
+        let mut core = Processor::new();
+        core.flash_memory(flash.len(), &flash);
+        core.set_pc(LITERAL_PC);
+        let instruction = Instruction::LDR_lit {
+            params: RegImm32AddParams {
+                rt,
+                imm32: 4,
+                add: true,
+            },
+            thumb32: true,
+        };
+        (core, instruction)
+    }
+
+    #[test]
+    fn test_ldr_lit_to_pc_branches_to_the_loaded_address() {
+        let (mut core, instruction) = literal_load(Reg::PC);
+
+        core.execute(&instruction, instruction_size(&instruction));
+
+        assert_eq!(core.get_pc(), LITERAL_TARGET);
+    }
+
+    #[test]
+    fn test_ldr_lit_to_a_low_register_steps_past_the_load() {
+        let (mut core, instruction) = literal_load(Reg::R0);
+
+        core.execute(&instruction, instruction_size(&instruction));
+
+        assert_eq!(
+            (core.get_r(Reg::R0), core.get_pc()),
+            (LITERAL_TARGET | 1, LITERAL_PC + 4)
+        );
     }
 }
